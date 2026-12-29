@@ -59,15 +59,6 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
 <div class="tablewrap" style="margin-top:18px"><table><thead><tr><th>学生</th><th>时间</th><th>方向</th><th>得分</th><th>正确率</th><th>错题</th></tr></thead><tbody id="resultsBody"></tbody></table></div>
 </section>
 </main>
-<div id="teacherPinGate" class="hidden" style="position:fixed;inset:0;background:#101a2dcc;z-index:9999;display:grid;place-items:center;padding:20px">
- <div style="background:#fff;border-radius:16px;padding:26px;width:min(100%,360px);box-shadow:0 18px 60px #0004">
-  <h2 style="margin-bottom:6px">教师后台验证</h2><p class="muted" id="teacherPinDescription">首次使用请设置自己的六位数字密码</p>
-  <input id="teacherPinInput" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" placeholder="六位数字密码" style="text-align:center;letter-spacing:8px;font-size:22px">
-  <input id="teacherPinConfirm" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="再次输入确认密码" style="display:none;text-align:center;letter-spacing:8px;font-size:22px;margin-top:10px">
-  <p id="teacherPinError" class="wrong" style="min-height:22px;margin:8px 0"></p>
-  <div class="actions"><button class="primary" id="teacherPinSubmit">设置并进入</button><button id="teacherPinCancel">取消</button></div>
- </div>
-</div>
 <footer>课堂训练数据保存在当前浏览器中。请定期导出成绩和词库备份。</footer>
 <script>
 const seed=[["привет","你好","感叹词"],["спасибо","谢谢","感叹词"],["пожалуйста","请；不客气","副词"],["дом","房子；家","名词"],["книга","书","名词"],["студент","大学生","名词"],["школа","学校","名词"],["вода","水","名词"],["хорошо","好；很好","副词"],["работать","工作","动词"],["мама","妈妈","名词"],["папа","爸爸","名词"],["друг","朋友","名词"],["семья","家庭","名词"],["город","城市","名词"],["говорить","说话","动词"],["читать","阅读","动词"],["писать","写","动词"],["большой","大的","形容词"],["маленький","小的","形容词"]];
@@ -101,50 +92,13 @@ function showQuestion(){current=queue[idx];locked=false;$("progress").textConten
 function submit(){if(locked)return;let val=$("answer").value.trim().toLowerCase();if(!val)return;locked=true;let expected=current.dir==="ruzh"?current.zh:current.ru;let ok=val===expected.toLowerCase();if(ok)correct++;else wrong.push((current.dir==="ruzh"?current.ru:(current.dir==="picture"?"看图":""+current.zh))+" → "+expected);$("feedback").textContent=ok?"✓ 正确":"✗ 正确答案："+expected;$("feedback").className="feedback "+(ok?"correct":"wrong");$("submit").classList.add("hidden");$("next").classList.remove("hidden");$("next").textContent=idx===queue.length-1?"完成本轮":"下一题"}
 function next(){if(!locked)return;if(idx<queue.length-1){idx++;showQuestion()}else{let dir=$("mode").value==="picture"?"看图写俄语":$("direction").selectedOptions[0].text;let r={name:$("student").value.trim(),time:new Date().toLocaleString(),dir,total:queue.length,correct,wrong};results.push(r);save();$("quiz").classList.add("hidden");$("summary").classList.remove("hidden");$("summary").innerHTML='<div class="prompt">本轮完成</div><h2>'+correct+' / '+queue.length+' 题正确</h2><p>正确率：'+Math.round(correct/queue.length*100)+'%</p><p class="muted">'+(wrong.length?"错题："+esc(wrong.join("；")):"全部答对，表现优秀！")+'</p><button class="primary" onclick="document.getElementById(\'start\').click()">再练一轮</button>'}}
 function csvDownload(name,rows){let csv="\ufeff"+rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");let a=document.createElement("a"),u=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
-let teacherUnlocked=false, pendingTeacherTab=false;
-const TEACHER_PIN_KEY="rc_teacher_pin_hash_v2";
-async function pinHash(value){
- const bytes=new TextEncoder().encode("russian-classroom-teacher-v2:"+value);
- const digest=await crypto.subtle.digest("SHA-256",bytes);
- return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
-}
 function showTab(tab){
- document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab));
- ["practice","teacher","results"].forEach(id=>$(id).classList.toggle("hidden",id!==tab));
- if(tab==="results")renderResults();
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab));
+  ["practice","teacher","results"].forEach(id=>$(id).classList.toggle("hidden",id!==tab));
+  if(tab==="results")renderResults();
 }
-function openTeacherGate(){
- pendingTeacherTab=true;
- const isSetup=!localStorage.getItem(TEACHER_PIN_KEY);
- $("teacherPinDescription").textContent=isSetup?"首次使用：请设置自己的六位数字密码":"请输入你设置的六位数字密码";
- $("teacherPinInput").value="";$("teacherPinConfirm").value="";
- $("teacherPinConfirm").style.display=isSetup?"block":"none";
- $("teacherPinSubmit").textContent=isSetup?"设置并进入":"验证并进入";
- $("teacherPinError").textContent="";
- $("teacherPinGate").classList.remove("hidden");$("teacherPinInput").focus();
-}
-document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
- if(b.dataset.tab==="teacher"&&!teacherUnlocked){openTeacherGate();return}
- showTab(b.dataset.tab);
-});
-$("teacherPinSubmit").onclick=async()=>{
- const pin=$("teacherPinInput").value,stored=localStorage.getItem(TEACHER_PIN_KEY);
- if(!/^\\d{6}$/.test(pin)){$("teacherPinError").textContent="密码必须是六位数字";return}
- $("teacherPinSubmit").disabled=true;
- try{
-  if(!stored){
-   if($("teacherPinConfirm").value!==pin){$("teacherPinError").textContent="两次输入不一致，请重新输入";$("teacherPinSubmit").disabled=false;return}
-   localStorage.setItem(TEACHER_PIN_KEY,await pinHash(pin));
-  }else if(await pinHash(pin)!==stored){
-   $("teacherPinError").textContent="密码不正确，请重试";$("teacherPinInput").select();$("teacherPinSubmit").disabled=false;return;
-  }
-  teacherUnlocked=true;$("teacherPinGate").classList.add("hidden");if(pendingTeacherTab)showTab("teacher");
- }catch(e){$("teacherPinError").textContent="设置失败，请刷新页面重试"}
- $("teacherPinSubmit").disabled=false;
-};
-$("teacherPinInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("teacherPinSubmit").click()});
-$("teacherPinConfirm").addEventListener("keydown",e=>{if(e.key==="Enter")$("teacherPinSubmit").click()});
-$("teacherPinCancel").onclick=()=>{$("teacherPinGate").classList.add("hidden");pendingTeacherTab=false};
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+try{localStorage.removeItem("rc_teacher_pin_hash_v2")}catch(e){}
 $("start").onclick=start;$("submit").onclick=submit;$("next").onclick=next;$("answer").addEventListener("keydown",e=>{if(e.key==="Enter")locked?next():submit()});$("speakPrompt").onclick=()=>{if(current)speak(current.ru);else alert("请先开始训练")};
 $("mode").onchange=()=>{let pic=$("mode").value==="picture";$("direction").disabled=pic;$("speakPrompt").textContent=pic?"🔊 朗读正确答案":"🔊 朗读俄语"};
 $("addWord").onclick=()=>{let ru=$("newRu").value.trim(),zh=$("newZh").value.trim();if(!ru||!zh)return alert("俄语和中文释义都要填写");let w={id:Date.now(),ru,zh,pos:$("newPos").value.trim()};words.push(w);$("newRu").value=$("newZh").value=$("newPos").value="";save();if(autoImages)searchWordImages(w,false)};
