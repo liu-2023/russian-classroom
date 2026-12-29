@@ -33,13 +33,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
 <h2>课堂训练</h2>
 <div class="row">
 <div class="field"><label>学生姓名</label><input id="student" placeholder="输入学生姓名"></div>
-<div class="field"><label>训练模式</label><select id="mode"><option value="words">普通词汇训练</option><option value="picture">看图写俄语</option></select></div>
+<div class="field"><label>训练模式</label><select id="mode"><option value="words">普通词汇训练</option><option value="mcq">四选一（A、B、C、D）</option><option value="picture">看图写俄语</option></select></div>
 <div class="field"><label>训练方向</label><select id="direction"><option value="zhru">中文 → 俄语</option><option value="ruzh">俄语 → 中文</option><option value="mixed">中俄混合</option></select></div>
 <div class="field"><label>题目数量</label><select id="limit"><option>10</option><option>15</option><option>20</option><option>30</option><option>50</option><option value="all">全部</option></select></div>
 </div>
 <div class="actions"><button class="primary" id="start">开始一轮训练</button><button id="speakPrompt">🔊 朗读俄语</button></div>
 <div id="quiz" class="question hidden">
-<div class="muted" id="progress">第 1 题</div><div id="pictureArea" class="hidden"><div class="picture-card"><img id="pictureImg" alt="词汇图片" style="width:160px;height:160px;object-fit:contain" /><span id="pictureEmoji" class="hidden"></span></div><div class="picture-hint" id="pictureHint">看图写出俄语单词</div></div><div class="prompt" id="prompt">Привет</div>
+<div class="muted" id="progress">第 1 题</div><div id="pictureArea" class="hidden"><div class="picture-card"><img id="pictureImg" alt="词汇图片" style="width:160px;height:160px;object-fit:contain" /><span id="pictureEmoji" class="hidden"></span></div><div class="picture-hint" id="pictureHint">看图写出俄语单词</div></div><div class="prompt" id="prompt">Привет</div><div id="mcArea" class="hidden" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:620px;margin:18px auto"></div>
 <div class="answer"><input id="answer" autocomplete="off" placeholder="输入答案，按 Enter 提交"></div>
 <div class="feedback" id="feedback"></div>
 <div class="actions" style="justify-content:center"><button class="primary" id="submit">提交答案</button><button id="next" class="hidden">下一题</button></div>
@@ -48,7 +48,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
 <div id="summary" class="hidden question"></div>
 </section>
 <section id="teacher" class="panel hidden">
-<h2>教师管理</h2><p class="muted">添加词条或导入 CSV。CSV列顺序：俄语,中文,词性。默认自动生成真实物品照片；免费接口每张约等待45秒，图片可能带平台水印。</p><div class="row" style="margin:10px 0 14px"><label style="display:flex;align-items:center;gap:8px;margin:0"><input id="autoImages" type="checkbox" checked style="width:auto">录入后自动生成真实照片</label><span class="image-status" id="imageQueueStatus">图片生成队列空闲</span></div>
+<h2>教师管理</h2><p class="muted">已内置原始370个去重词条。新增词条默认自动生成真实物品摄影风格图片；使用免费公开生成端点，不配置付费API，不会自动扣费。CSV列顺序：俄语,中文,词性。</p><div class="row" style="margin:10px 0 14px"><label style="display:flex;align-items:center;gap:8px;margin:0"><input id="autoImages" type="checkbox" checked style="width:auto">录入后自动生成真实照片</label><span class="image-status" id="imageQueueStatus">图片生成队列空闲</span></div>
 <div class="row"><div class="field"><label>俄语</label><input id="newRu" placeholder="например: книга"></div><div class="field"><label>中文释义</label><input id="newZh" placeholder="例如：书"></div><div class="field"><label>词性/备注</label><input id="newPos" placeholder="名词"></div><button class="primary" id="addWord">添加词条</button></div>
 <div class="actions"><label class="btn" for="csvFile">导入 CSV</label><input id="csvFile" type="file" accept=".csv,text/csv" class="hidden"><button id="downloadTemplate">下载 CSV 模板</button><button id="exportWords">导出当前词库</button><button id="clearWords">清空词库</button></div>
 <div class="tablewrap" style="margin-top:18px"><table><thead><tr><th>俄语</th><th>中文</th><th>词性/备注</th><th>图片</th><th>操作</th></tr></thead><tbody id="wordsBody"></tbody></table></div>
@@ -93,4 +93,57 @@ $("exportResults").onclick=()=>csvDownload("课堂成绩.csv",[["学生","时间
 $("clearResults").onclick=()=>{if(confirm("确定清空全部成绩？")){results=[];save()}};
 save();
 words.filter(w=>!w.imageUrl&&(w.imageStatus==="queued"||w.imageStatus==="generating")).forEach(w=>imageQueue.push(w));if(imageQueue.length)runImageQueue();
+
+/* 370-word original vocabulary + four-option quiz extension */
+async function loadOriginalVocabulary(){
+ try{
+  const res=await fetch("./vocabulary.gz.b64",{cache:"no-store"}); if(!res.ok)throw Error("vocabulary unavailable");
+  const b64=(await res.text()).trim(),bin=Uint8Array.from(atob(b64),ch=>ch.charCodeAt(0));
+  const stream=new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const rows=JSON.parse(await new Response(stream).text());
+  let old=[];try{old=JSON.parse(localStorage.getItem("rc_words")||"[]")}catch(e){}
+  if(!Array.isArray(old))old=[];
+  const map=new Map(old.map(w=>[String(w.ru||"").trim().toLocaleLowerCase(),w]));
+  rows.forEach(row=>{const key=String(row[0]).trim().toLocaleLowerCase();if(!map.has(key))map.set(key,{id:"base-"+row[0],ru:row[0],zh:row[1],pos:row[2]});else{const w=map.get(key);if(!w.zh)w.zh=row[1];if(!w.pos)w.pos=row[2]}});
+  words=[...map.values()];save();
+ }catch(e){console.warn("原始词库加载失败",e)}
+}
+function buildMultipleChoices(){
+ const field=current.dir==="ruzh"?"zh":"ru",answer=current[field];
+ const pool=[...new Set(words.filter(w=>w.id!==current.id&&w[field]&&w[field]!==answer).map(w=>w[field]))];
+ let choices=shuffle(pool).slice(0,3);
+ if(choices.length<3){for(const v of ["Спасибо","Пожалуйста","До свидания","книга","дом","вода","苹果","谢谢","学校"])if(v!==answer&&!choices.includes(v)&&choices.length<3)choices.push(v)}
+ return shuffle([answer,...choices]);
+}
+function start(){
+ if(!words.length)return alert("词库为空，请先添加词条");
+ if(!$("student").value.trim())return alert("请先输入学生姓名");
+ const mode=$("mode").value,dir=$("direction").value,source=mode==="picture"?words.filter(w=>w.imageUrl):words;
+ if(!source.length)return alert("当前没有已生成图片的词条。新录入词条会自动生成图片。");
+ queue=shuffle(source).slice(0,$("limit").value==="all"?source.length:Number($("limit").value)).map(w=>({...w,dir:mode==="picture"?"picture":(dir==="mixed"?(Math.random()<.5?"zhru":"ruzh"):dir)}));
+ idx=0;correct=0;wrong=[];$("summary").classList.add("hidden");$("welcome").classList.add("hidden");$("quiz").classList.remove("hidden");showQuestion();
+}
+function showQuestion(){
+ current=queue[idx];locked=false;const mode=$("mode").value,isPic=mode==="picture",isMc=mode==="mcq";
+ $("progress").textContent="第 "+(idx+1)+" / "+queue.length+" 题";
+ $("pictureArea").classList.toggle("hidden",!isPic);$("prompt").classList.toggle("hidden",isPic);
+ $("mcArea").classList.toggle("hidden",!isMc);$("answer").parentElement.classList.toggle("hidden",isMc);
+ $("submit").classList.toggle("hidden",isMc);
+ if(isPic){$("pictureImg").src=current.imageUrl;$("pictureImg").alt="实物照片："+current.zh;$("pictureHint").textContent="看真实物品照片，写出俄语单词"}
+ else if(isMc){$("prompt").textContent=current.dir==="zhru"?current.zh:current.ru;const opts=buildMultipleChoices();$("mcArea").innerHTML=opts.map((v,i)=>'<button type="button" data-mc-choice="'+esc(v)+'" style="display:flex;align-items:center;gap:12px;text-align:left;background:#fff;border:2px solid #e5e9f2;padding:14px;border-radius:12px;min-height:58px;font-size:16px"><b style="display:grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:#edf1fb">'+String.fromCharCode(65+i)+'</b><span>'+esc(v)+'</span></button>').join("")}
+ else $("prompt").textContent=current.dir==="zhru"?current.zh:current.ru;
+ $("answer").value="";$("answer").placeholder=current.dir==="ruzh"?"请输入中文":"请输入俄语";
+ $("feedback").textContent="";$("feedback").className="feedback";$("next").classList.add("hidden");if(!isMc)$("submit").classList.remove("hidden");
+}
+function chooseMultipleChoice(value,button){
+ if(locked)return;locked=true;
+ const expected=current.dir==="ruzh"?current.zh:current.ru,ok=String(value).trim().toLocaleLowerCase()===String(expected).trim().toLocaleLowerCase();
+ if(ok)correct++;else wrong.push((current.dir==="ruzh"?current.ru:current.zh)+" → "+expected);
+ [...$("mcArea").querySelectorAll("button")].forEach(b=>{b.disabled=true;const v=b.getAttribute("data-mc-choice");if(v===expected)b.style.borderColor="#16865b";if(b===button&&!ok)b.style.borderColor="#c44848"});
+ $("feedback").textContent=ok?"✓ 正确":"✗ 正确答案："+expected;$("feedback").className="feedback "+(ok?"correct":"wrong");$("submit").classList.add("hidden");$("next").classList.remove("hidden");$("next").textContent=idx===queue.length-1?"完成本轮":"下一题";
+}
+$("mcArea").addEventListener("click",e=>{const b=e.target.closest("[data-mc-choice]");if(b)chooseMultipleChoice(b.getAttribute("data-mc-choice"),b)});
+$("mode").addEventListener("change",()=>{$("direction").disabled=$("mode").value==="picture"});
+loadOriginalVocabulary();
+
 </script></body></html>
