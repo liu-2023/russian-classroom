@@ -48,7 +48,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
 <div id="summary" class="hidden question"></div>
 </section>
 <section id="teacher" class="panel hidden">
-<h2>教师管理</h2><p class="muted">已内置原始370个去重词条。新增词条默认自动从 Wikimedia Commons 免费图片库匹配真实照片；无需 API 密钥、付费额度或订阅。CSV列顺序：俄语,中文,词性。</p><div class="row" style="margin:10px 0 14px"><label style="display:flex;align-items:center;gap:8px;margin:0"><input id="autoImages" type="checkbox" checked style="width:auto">录入后自动搜索并匹配照片</label><span class="image-status" id="imageQueueStatus">图片生成队列空闲</span></div>
+<h2>教师管理</h2><p class="muted">已内置原始370个去重词条。新增词条默认自动从 Wikimedia Commons 免费图片库匹配真实照片；无需 API 密钥、付费额度或订阅。CSV列顺序：俄语,中文,词性。</p><div class="row" style="margin:10px 0 14px"><label style="display:flex;align-items:center;gap:8px;margin:0"><input id="autoImages" type="checkbox" checked style="width:auto">录入后自动搜索并匹配照片</label><span class="image-status" id="imageQueueStatus">免费图片库待命</span></div>
 <div class="row"><div class="field"><label>俄语</label><input id="newRu" placeholder="например: книга"></div><div class="field"><label>中文释义</label><input id="newZh" placeholder="例如：书"></div><div class="field"><label>词性/备注</label><input id="newPos" placeholder="名词"></div><button class="primary" id="addWord">添加词条</button></div>
 <div class="actions"><label class="btn" for="csvFile">导入 CSV</label><input id="csvFile" type="file" accept=".csv,text/csv" class="hidden"><button id="downloadTemplate">下载 CSV 模板</button><button id="exportWords">导出当前词库</button><button id="clearWords">清空词库</button></div>
 <div id="imagePicker" class="panel hidden" style="margin:16px 0;background:#f8faff"></div><div class="tablewrap" style="margin-top:18px"><table><thead><tr><th>俄语</th><th>中文</th><th>词性/备注</th><th>图片</th><th>操作</th></tr></thead><tbody id="wordsBody"></tbody></table></div>
@@ -96,7 +96,7 @@ $("start").onclick=start;$("submit").onclick=submit;$("next").onclick=next;$("an
 $("mode").onchange=()=>{let pic=$("mode").value==="picture";$("direction").disabled=pic;$("speakPrompt").textContent=pic?"🔊 朗读正确答案":"🔊 朗读俄语"};
 $("addWord").onclick=()=>{let ru=$("newRu").value.trim(),zh=$("newZh").value.trim();if(!ru||!zh)return alert("俄语和中文释义都要填写");let w={id:Date.now(),ru,zh,pos:$("newPos").value.trim()};words.push(w);$("newRu").value=$("newZh").value=$("newPos").value="";save();if(autoImages)searchWordImages(w,false)};
 $("wordsBody").onclick=e=>{let id=e.target.dataset.del,searchId=e.target.dataset.searchImg;if(searchId){let w=words.find(x=>x.id==searchId);if(w)searchWordImages(w,true)}if(id&&confirm("删除这个词条？")){words=words.filter(w=>w.id!=id);save()}};$("autoImages").onchange=e=>{autoImages=e.target.checked;localStorage.setItem("rc_auto_images",String(autoImages))};
-$("csvFile").onchange=async e=>{let f=e.target.files[0];if(!f)return;let t=await f.text();let lines=t.replace(/^\ufeff/,"").split(/\r?\n/).filter(Boolean);let added=0;for(let line of lines){let a=line.split(",").map(x=>x.trim().replace(/^"|"$/g,"").replace(/""/g,'"'));if(a.length>=2&&a[0]&&a[1]&&a[0]!=="俄语") {let w={id:Date.now()+added,ru:a[0],zh:a[1],pos:a[2]||""};words.push(w);if(autoImages)enqueuePhoto(w);added++}}save();alert("成功导入 "+added+" 个词条");e.target.value=""};
+$("csvFile").onchange=async e=>{let f=e.target.files[0];if(!f)return;let t=await f.text();let lines=t.replace(/^\ufeff/,"").split(/\r?\n/).filter(Boolean);let added=0;for(let line of lines){let a=line.split(",").map(x=>x.trim().replace(/^"|"$/g,"").replace(/""/g,'"'));if(a.length>=2&&a[0]&&a[1]&&a[0]!=="俄语") {let w={id:Date.now()+added,ru:a[0],zh:a[1],pos:a[2]||""};words.push(w);if(autoImages)searchWordImages(w,false);added++}}save();alert("成功导入 "+added+" 个词条");e.target.value=""};
 $("downloadTemplate").onclick=()=>csvDownload("俄语词库模板.csv",[["俄语","中文","词性"],["кошка","猫","名词"]]);
 $("exportWords").onclick=()=>csvDownload("俄语词库.csv",[["俄语","中文","词性"],...words.map(w=>[w.ru,w.zh,w.pos])]);
 $("clearWords").onclick=()=>{if(confirm("确定清空全部词条？建议先导出备份。")){words=[];save()}};
@@ -130,7 +130,7 @@ function start(){
  if(!words.length)return alert("词库为空，请先添加词条");
  if(!$("student").value.trim())return alert("请先输入学生姓名");
  const mode=$("mode").value,dir=$("direction").value,source=mode==="picture"?words.filter(w=>w.imageUrl):words;
- if(!source.length)return alert("当前没有已生成图片的词条。新录入词条会自动生成图片。");
+ if(!source.length)return alert("当前没有图片的词条，请先在教师管理中搜索并选择图片。");
  queue=shuffle(source).slice(0,$("limit").value==="all"?source.length:Number($("limit").value)).map(w=>({...w,dir:mode==="picture"?"picture":(dir==="mixed"?(Math.random()<.5?"zhru":"ruzh"):dir)}));
  idx=0;correct=0;wrong=[];$("summary").classList.add("hidden");$("welcome").classList.add("hidden");$("quiz").classList.remove("hidden");showQuestion();
 }
