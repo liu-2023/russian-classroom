@@ -129,18 +129,19 @@ function buildMultipleChoices(){
 function start(){
  if(!words.length)return alert("词库为空，请先添加词条");
  if(!$("student").value.trim())return alert("请先输入学生姓名");
- const mode=$("mode").value,dir=$("direction").value,source=mode==="picture"?words.filter(w=>w.imageUrl):words;
- if(!source.length)return alert("当前没有图片的词条，请先在教师管理中搜索并选择图片。");
+ const mode=$("mode").value,dir=$("direction").value,source=words;
+ if(!source.length)return alert("词库为空，请先导入词汇。");
  queue=shuffle(source).slice(0,$("limit").value==="all"?source.length:Number($("limit").value)).map(w=>({...w,dir:mode==="picture"?"picture":(dir==="mixed"?(Math.random()<.5?"zhru":"ruzh"):dir)}));
  idx=0;correct=0;wrong=[];$("summary").classList.add("hidden");$("welcome").classList.add("hidden");$("quiz").classList.remove("hidden");showQuestion();
 }
-function showQuestion(){
- current=queue[idx];locked=false;const mode=$("mode").value,isPic=mode==="picture",isMc=mode==="mcq";
+let pictureLoadToken=0;
+async function showQuestion(){
+ current=queue[idx];locked=false;const token=++pictureLoadToken;const mode=$("mode").value,isPic=mode==="picture",isMc=mode==="mcq";
  $("progress").textContent="第 "+(idx+1)+" / "+queue.length+" 题";
  $("pictureArea").classList.toggle("hidden",!isPic);$("prompt").classList.toggle("hidden",isPic);
  $("mcArea").classList.toggle("hidden",!isMc);$("answer").parentElement.classList.toggle("hidden",isMc);
  $("submit").classList.toggle("hidden",isMc);
- if(isPic){$("pictureImg").src=current.imageUrl;$("pictureImg").alt="实物照片："+current.zh;$("pictureHint").textContent="看真实物品照片，写出俄语单词"}
+ if(isPic){$("pictureImg").alt="实物照片："+current.zh;if(current.imageUrl){$("pictureImg").src=current.imageUrl;$("pictureHint").textContent="看真实物品照片，写出俄语单词"}else{$("pictureImg").removeAttribute("src");$("pictureHint").textContent="正在免费图片库中自动查找："+current.zh+"…";try{const terms=[current.zh,current.ru].filter(Boolean);let found=null;for(const term of terms){const api="https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent("filetype:bitmap "+term)+"&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=600&format=json&origin=*";const res=await fetch(api);if(!res.ok)continue;const data=await res.json();const pages=Object.values(data.query?.pages||{});const page=pages.find(p=>p.imageinfo?.[0]?.thumburl);if(page){const ii=page.imageinfo[0],meta=ii.extmetadata||{};found={url:ii.thumburl,page:ii.descriptionurl,license:meta.LicenseShortName?.value||meta.UsageTerms?.value||"查看来源授权"};break}}if(token!==pictureLoadToken)return;if(found){current.imageUrl=found.url;current.imagePage=found.page;current.imageLicense=found.license;$("pictureImg").src=found.url;$("pictureHint").textContent="看真实物品照片，写出俄语单词";save()}else{$("pictureHint").textContent="暂时没有找到这张图片，可点击下一题继续。"}}catch(e){if(token===pictureLoadToken)$("pictureHint").textContent="免费图片库暂时无法连接，请点击下一题重试。"}}}
  else if(isMc){$("prompt").textContent=current.dir==="zhru"?current.zh:current.ru;const opts=buildMultipleChoices();$("mcArea").innerHTML=opts.map((v,i)=>'<button type="button" data-mc-choice="'+esc(v)+'" style="display:flex;align-items:center;gap:12px;text-align:left;background:#fff;border:2px solid #e5e9f2;padding:14px;border-radius:12px;min-height:58px;font-size:16px"><b style="display:grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:#edf1fb">'+String.fromCharCode(65+i)+'</b><span>'+esc(v)+'</span></button>').join("")}
  else $("prompt").textContent=current.dir==="zhru"?current.zh:current.ru;
  $("answer").value="";$("answer").placeholder=current.dir==="ruzh"?"请输入中文":"请输入俄语";
