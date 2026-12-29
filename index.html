@@ -92,4 +92,5 @@ $("clearWords").onclick=()=>{if(confirm("确定清空全部词条？建议先导
 $("exportResults").onclick=()=>csvDownload("课堂成绩.csv",[["学生","时间","方向","总题数","正确数","正确率","错题"],...results.map(r=>[r.name,r.time,r.dir,r.total,r.correct,Math.round(r.correct/r.total*100)+"%",r.wrong.join("；")])]);
 $("clearResults").onclick=()=>{if(confirm("确定清空全部成绩？")){results=[];save()}};
 save();
+words.filter(w=>!w.imageUrl&&(w.imageStatus==="queued"||w.imageStatus==="generating")).forEach(w=>imageQueue.push(w));if(imageQueue.length)runImageQueue();
 </script></body></html>
